@@ -106,6 +106,8 @@ def destination(prompt,default):
 
 
 def engine_path(provider):
+    from setup_tools import ensure
+    if not ensure(provider):raise ValueError("Setup cancelled.")
     default=default_engine(provider)
     if Path(default).is_file():
         print("Helper found automatically:",default)
@@ -210,6 +212,8 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     if sys.platform!="darwin":
         print("Traditional Shared Albums: automatic export is Mac-only. On Windows, save shared items into your personal library using Apple Photos on an Apple device, or export them manually to a separate folder.")
         return 2
+    from setup_tools import ensure
+    if not executable("osxphotos") and not ensure("photos",photos=True):return 2
     engine=executable("osxphotos")
     if not engine:
         print("Install osxphotos using the README instructions, then retry.")
@@ -315,6 +319,8 @@ def download(accounts):
         rc=main(args)
         print(f"Engine exit code: {rc}. Reconnect if authentication expired.")
 def menu():
+    from setup_tools import refresh
+    refresh()
     while True:
         accounts=load()
         print(f"\n========================================\n CloudMediaArchiver {VERSION}\n========================================\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit\n7. Help / how to use\n8. Setup check / install tools\n\nSaved accounts: {len(accounts)} | Enter accepts the suggested choice.")
@@ -338,7 +344,14 @@ def menu():
                     del accounts[name];save(accounts)
             elif option=="6":return 0
             elif option=="7":help_me()
-            elif option=="8":setup_check(accounts)
+            elif option=="8":
+                from setup_tools import ensure
+                setup_check(accounts)
+                print("Install missing tools: 1. iCloud  2. GoPro  3. Both  4. Mac Photos  5. Back")
+                choice=ask("Choose","5")
+                if choice in ("1","3"):ensure("icloud",photos=sys.platform=="darwin")
+                if choice in ("2","3"):ensure("gopro")
+                if choice=="4":ensure("photos",photos=True)
             else:print("Choose 1 to 8.")
         except (ValueError,OSError,subprocess.SubprocessError) as e:print("Error:",e)
         except KeyboardInterrupt:print("\nCancelled.")
