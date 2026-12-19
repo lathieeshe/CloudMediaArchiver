@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.4.0"
+VERSION = "1.5.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -156,6 +156,13 @@ def main(argv=None):
     except KeyboardInterrupt:return 130
     except Exception as e:print("Error:",e,file=sys.stderr);return 1
 if __name__=="__main__":
+    if sys.argv[1:]==["--version"]:
+        print("CloudMediaArchiver "+VERSION);sys.exit(0)
+    if sys.argv[1:] in (["help"],["setup"]):
+        from accounts import help_me,setup_check,load
+        if sys.argv[1]=="help":help_me()
+        else:setup_check(load())
+        sys.exit(0)
     if len(sys.argv)==1 or sys.argv[1:]==["menu"]:
         from accounts import menu
         try:sys.exit(menu())
