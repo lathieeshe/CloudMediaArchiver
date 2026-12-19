@@ -2,7 +2,17 @@
 
 Original-quality GoPro and iCloud downloads only. No Keepsake dependencies, GUI, catalogue or AI.
 
-## Quick start: interactive menu (v1.3.0)
+## Quick start: interactive menu (v1.5.0)
+
+### Start here if someone sent you this project
+
+1. [Download ZIP](https://github.com/lathieeshe/CloudMediaArchiver/archive/refs/heads/main.zip) and extract it, or clone the repository.
+2. Install [Python](https://www.python.org/downloads/) if needed.
+3. Windows: double-click Start-Windows.bat. Mac: open Terminal, type bash followed by a space, drag Start-Mac.command into Terminal, then press Enter. Alternatively run python3 download.py from the extracted folder.
+4. Choose 8 for a setup check. Follow the instructions for the missing tools for your chosen service. The app does not silently install third-party software.
+5. Connect an account using option 1 or 2, then select option 3 and follow the numbered choices. Choose Preview first. Use actual download only after reviewing the result.
+
+For returning users, press Enter at prompts to retain the displayed default. Date shortcuts include all dates, this year, last year and custom dates. Type help or ? at interactive prompts for help. Destination paths can contain spaces. Dragging a folder from Finder into the destination prompt is supported.
 
 After installing the dependencies below, open Terminal or PowerShell in the CloudMediaArchiver directory.
 
@@ -27,6 +37,8 @@ Select:
 4. Reconnect account: repeat authentication if a session expires.
 5. Manage saved accounts: update engine or destination, or forget a local profile. Forgetting a profile does not remove downloaded files or engine sessions.
 6. Exit.
+7. Help / how to use: explanations and browser link to the guide. Type help or ? at interactive menu prompts.
+8. Setup check / install tools: detect installed helper programs and show installation links. Only install dependencies for the services you use.
 
 Profile settings are stored in ~/.cloudmediaarchiver/accounts.json, outside the repository. No passwords or verification codes are stored by the menu. icloudpd may consult your operating system keyring and keeps its own sensitive sessions locally; protect this folder. Signing into iCloud.com alone does not authorize icloudpd. See the [official iCloud authentication documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/authentication.html).
 
@@ -39,6 +51,10 @@ After selecting an iCloud account and download preferences, choose all accessibl
 For scripted downloads, specify --library PrimarySync or the exact SharedSync-ID reported by icloudpd. Use --album "Album name" repeatedly for multiple albums. To list libraries manually, run icloudpd --username YOUR_EMAIL --list-libraries; to list albums, add --library LIBRARY_ID --list-albums. The interactive menu uses your existing saved session directory. See [upstream library selection documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/selecting.html).
 
 Shared Photo Library is different from traditional Shared Albums. Traditional Shared Albums are handled separately by the Mac Photos export feature below. Media saved into a personal library can be downloaded there, but quality depends on the available copy. Shared library access depends on what Apple and icloudpd expose to the authenticated account. No automatic cross-library or cross-account deduplication is performed, and no pruning or deletion flags are used. Live account discovery and downloads require testing.
+
+## iCloud indexing troubleshooting
+
+Version 1.4 and later detect the specific "has not finished indexing yet" error and retry with --ignore-indexing-state if the installed engine advertises that option. This may produce an incomplete archive; rerun after indexing finishes. On Mac, library selection option 6 uses the active Photos library through osxphotos as an alternative. Verify the active account first. Do not assume matching filenames across export tools guarantee deduplication.
 
 ## Traditional Shared Albums (v1.3.0)
 
