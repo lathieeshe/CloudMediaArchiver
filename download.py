@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.0.0"
+VERSION = "1.1.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -36,7 +36,7 @@ def make_command(job):
         exe = job["engine"] or executable("icloudpd")
         if not exe: raise ValueError("Install icloudpd or choose its executable.")
         args = [exe, "--username", job["account"], "--directory", out,
-                "--cookie-directory", job["session"], "--size", "original", "--force-size",
+                "--cookie-directory", job["session"], "--password-provider", "keyring", "--password-provider", "console", "--mfa-provider", "console", "--size", "original", "--force-size",
                 "--folder-structure", "{:%Y-%m-%d}", "--skip-created-before", start,
                 "--skip-created-after", end + "T23:59:59.999999", "--live-photo-size", "original"]
         if media == "Videos": args += ["--skip-photos", "--skip-live-photos"]
@@ -74,7 +74,7 @@ def prepare_gopro(job, cmd, temp):
     return cmd
 
 
-def main():
+def main(argv=None):
     import argparse
     p=argparse.ArgumentParser(description="Download original cloud media to local folders. No deletion or transcoding.")
     p.add_argument("provider",choices=["gopro","icloud"])
@@ -88,7 +88,7 @@ def main():
     p.add_argument("--manual-session",action="store_true")
     p.add_argument("--parallel",type=int,choices=range(1,6),default=3)
     p.add_argument("--dry-run",action="store_true")
-    a=p.parse_args()
+    a=p.parse_args(argv)
     start,end=dt.date.fromisoformat(a.start),dt.date.fromisoformat(a.end)
     if start>end:p.error("Start must precede end.")
     account=a.account.strip()
@@ -114,4 +114,9 @@ def main():
             return subprocess.call(cmd,env=env)
     except KeyboardInterrupt:return 130
     except Exception as e:print("Error:",e,file=sys.stderr);return 1
-if __name__=="__main__":sys.exit(main())
+if __name__=="__main__":
+    if len(sys.argv)==1 or sys.argv[1:]==["menu"]:
+        from accounts import menu
+        try:sys.exit(menu())
+        except (KeyboardInterrupt,EOFError):sys.exit(130)
+    sys.exit(main())
