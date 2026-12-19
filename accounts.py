@@ -136,10 +136,10 @@ def shared_albums(a,out,start,end,media,preview):
     if album:cmd+=["--album",album]
     if media=="Videos":cmd+=["--only-movies","--skip-live"]
     if media=="Photos":cmd+=["--only-photos","--skip-live"]
+    # osxphotos requires an existing destination even in preview mode.
+    target.mkdir(parents=True,exist_ok=True)
     if preview:cmd+=["--dry-run"]
-    else:
-        target.mkdir(parents=True,exist_ok=True)
-        cmd+=["--download-missing"]
+    else:cmd+=["--download-missing"]
     print("Shared copies may have reduced resolution; they are kept separately.")
     return subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
 
