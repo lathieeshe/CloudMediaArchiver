@@ -235,17 +235,43 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     print("Export destination:",target,flush=True)
     return subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
 
+def date_range(value):
+    """Expand YYYY, YYYY-MM or YYYY-MM-DD into inclusive bounds."""
+    import calendar
+    value=value.strip()
+    if re.fullmatch(r"\d{4}",value):
+        year=int(value)
+        return dt.date(year,1,1),dt.date(year,12,31)
+    if re.fullmatch(r"\d{4}-\d{2}",value):
+        year,month=map(int,value.split("-"))
+        return dt.date(year,month,1),dt.date(year,month,calendar.monthrange(year,month)[1])
+    if re.fullmatch(r"\d{4}-\d{2}-\d{2}",value):
+        day=dt.date.fromisoformat(value)
+        return day,day
+    raise ValueError("Enter a year (2026), month (2026-03), or exact date (2026-03-21).")
+
+def custom_dates(today,a):
+    print("Enter a year, month or exact date. Examples: 2026, 2026-03, 2026-03-21.")
+    print("For a single year/month/day, leave the Through field blank.")
+    while True:
+        first=ask("From",a.get("start",str(today.year)))
+        last=ask("Through (blank = same period)")
+        try:
+            start,end=date_range(first)
+            if last:end=date_range(last)[1]
+            if start>end:raise ValueError("Start must not follow end.")
+            return start.isoformat(),end.isoformat()
+        except ValueError as e:print("Invalid date range:",e)
+
 def download(accounts):
     name=choose(accounts);a=accounts[name]
-    print("\nDate range: 1. All dates  2. This year  3. Last year  4. Custom dates")
-    period=ask("Choose date range","4" if a.get("start") else "2")
     today=dt.date.today()
+    print(f"\nDate range: 1. All dates  2. {today.year} (this year)  3. {today.year-1} (last year)  4. Custom dates")
+    period=ask("Choose date range","4" if a.get("start") else "2")
     if period=="1":start,end="1900-01-01",today.isoformat()
     elif period=="2":start,end=f"{today.year}-01-01",today.isoformat()
     elif period=="3":start,end=f"{today.year-1}-01-01",f"{today.year-1}-12-31"
-    elif period=="4":
-        start=ask("From date YYYY-MM-DD",a.get("start",f"{today.year}-01-01"))
-        end=ask("Through date YYYY-MM-DD",a.get("end",today.isoformat()))
+    elif period=="4":start,end=custom_dates(today,a)
     else:raise ValueError("Choose a date range from 1 to 4.")
     if dt.date.fromisoformat(start)>dt.date.fromisoformat(end):raise ValueError("Start must not follow end.")
     print("1. Videos only  2. Photos only  3. Both")
