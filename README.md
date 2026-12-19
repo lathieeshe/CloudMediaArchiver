@@ -2,14 +2,14 @@
 
 Original-quality GoPro and iCloud downloads only. No Keepsake dependencies, GUI, catalogue or AI.
 
-## Quick start: interactive menu (v1.5.0)
+## Quick start: interactive menu (v1.6.0)
 
 ### Start here if someone sent you this project
 
 1. [Download ZIP](https://github.com/lathieeshe/CloudMediaArchiver/archive/refs/heads/main.zip) and extract it, or clone the repository.
-2. Install [Python](https://www.python.org/downloads/) if needed.
+2. The launchers offer to install Python if missing.
 3. Windows: double-click Start-Windows.bat. Mac: open Terminal, type bash followed by a space, drag Start-Mac.command into Terminal, then press Enter. Alternatively run python3 download.py from the extracted folder.
-4. Choose 8 for a setup check. Follow the instructions for the missing tools for your chosen service. The app does not silently install third-party software.
+4. Choose 8 for a setup check. Follow the instructions for the missing tools for your chosen service. Select the desired service and approve each proposed installation. Python helpers use a private virtual environment; Mac system packages use Homebrew and Windows packages use winget. Administrator approval, OS permissions, internet access or a restart may be required. Existing tools are reused. If the package manager fails, follow the official manual installation instructions below.
 5. Connect an account using option 1 or 2, then select option 3 and follow the numbered choices. Choose Preview first. Use actual download only after reviewing the result.
 
 For returning users, press Enter at prompts to retain the displayed default. Date shortcuts include all dates, this year, last year and custom dates. Type help or ? at interactive prompts for help. Destination paths can contain spaces. Dragging a folder from Finder into the destination prompt is supported.
