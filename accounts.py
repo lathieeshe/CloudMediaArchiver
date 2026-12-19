@@ -68,6 +68,56 @@ def choose(accounts):
     n=int(ask("Select account"))
     if not 1<=n<=len(names):raise ValueError("Invalid selection")
     return names[n-1]
+def library_command(a,flag,library=None):
+    session=HOME/"sessions"/hashlib.sha256(a["email"].casefold().encode()).hexdigest()[:16]
+    session.mkdir(parents=True,exist_ok=True,mode=0o700)
+    cmd=[a["engine"],"--username",a["email"],"--cookie-directory",str(session),"--password-provider","keyring","--password-provider","console","--mfa-provider","console"]
+    if library:cmd+=["--library",library]
+    return cmd+[flag]
+
+def discover_libraries(a):
+    # Keep stdin attached and echo output in real time so authentication prompts remain usable.
+    cmd=library_command(a,"--list-libraries")
+    result=[]
+    with subprocess.Popen(cmd,stdout=subprocess.PIPE,stderr=subprocess.STDOUT,text=True,errors="replace",bufsize=1) as proc:
+        try:
+            for line in proc.stdout:
+                print(line,end="",flush=True)
+                # Match only complete library identifiers from list output.
+                m=re.search(r"(?:^|\s)(PrimarySync|SharedSync-[A-Za-z0-9_-]+)\s*$",line)
+                if m and m.group(1) not in result:result.append(m.group(1))
+            rc=proc.wait()
+        except KeyboardInterrupt:
+            proc.terminate();proc.wait();raise
+    if rc:raise ValueError("Library discovery failed. Reconnect account and retry.")
+    if not result:raise ValueError("No recognized library IDs returned. Check engine version and output; no downloads started.")
+    return result
+
+def select_libraries(a):
+    print("\n1. All accessible libraries (default)\n2. Personal library only\n3. Shared Photo Library only\n4. Select library and specific albums")
+    choice=ask("Library selection","1")
+    if choice=="2":return [("PrimarySync",[])]
+    if choice not in ("1","3","4"):raise ValueError("Select 1 to 4.")
+    libs=discover_libraries(a)
+    if choice=="3":
+        libs=[x for x in libs if x.startswith("SharedSync-")]
+        if not libs:raise ValueError("No accessible Shared Photo Library found.")
+    if choice=="4":
+        for i,lib in enumerate(libs,1):print(f"{i}. {lib}")
+        i=int(ask("Select library"))
+        if not 1<=i<=len(libs):raise ValueError("Invalid library")
+        lib=libs[i-1]
+        if subprocess.call(library_command(a,"--list-albums",lib)):raise ValueError("Album listing failed.")
+        print("Traditional Shared Albums may not be listed.")
+        albums=[]
+        while True:
+            name=ask("Exact album name (blank to finish)")
+            if not name:break
+            if name not in albums:albums.append(name)
+        if not albums:raise ValueError("No albums selected.")
+        return [(lib,albums)]
+    return [(lib,[]) for lib in libs]
+
 def download(accounts):
     name=choose(accounts);a=accounts[name]
     start=ask("From date YYYY-MM-DD",a.get("start","1900-01-01"))
@@ -82,12 +132,30 @@ def download(accounts):
     if a["provider"]=="icloud":args+=["--account",a["email"]]
     elif a.get("profile"):args+=["--profile",a["profile"]]
     if ask("Preview only? y/n","y").lower()!="n":args+=["--dry-run"]
-    rc=main(args)
-    print(f"Engine exit code: {rc}. Reconnect if authentication expired.")
+    if a["provider"]=="icloud":
+        libraries=select_libraries(a)
+        failed=[]
+        for lib,albums in libraries:
+            # Preserve the existing personal download path for backward compatibility.
+            # Shared libraries use a reserved subfolder, with no cloud deletion flags.
+            target=Path(out) if lib=="PrimarySync" else Path(out)/"_SharedLibraries"/lib
+            for i,x in enumerate(args):
+                if x=="--out":args[i+1]=str(target);break
+            selected=args+["--library",lib]
+            for album in albums:selected+=["--album",album]
+            print(f"\nLibrary: {lib}\nDestination: {target}",flush=True)
+            rc=main(selected)
+            if rc==130:
+                print("Cancelled; remaining libraries not attempted.");return
+            if rc:failed.append((lib,rc))
+        print("Failed libraries: "+str(failed) if failed else "All selected library operations finished successfully.")
+    else:
+        rc=main(args)
+        print(f"Engine exit code: {rc}. Reconnect if authentication expired.")
 def menu():
     while True:
         accounts=load()
-        print("\nCloudMediaArchiver 1.1.0\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit")
+        print("\nCloudMediaArchiver 1.2.0\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit")
         try:
             option=ask("Choose","3")
             if option=="1":add(accounts,"icloud")
