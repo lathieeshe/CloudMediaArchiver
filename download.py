@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.3.0"
+VERSION = "1.4.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -76,6 +76,41 @@ def prepare_gopro(job, cmd, temp):
     return cmd
 
 
+def run_icloud(cmd,engine,env):
+    """Keep auth prompts interactive; retry only the observed indexing failure."""
+    import threading
+    import collections
+    def attempt(args):
+        tail=collections.deque(maxlen=100)
+        # stderr contains engine logging; stdout and stdin remain attached to terminal.
+        with subprocess.Popen(args,env=env,stderr=subprocess.PIPE,text=True,errors="replace",bufsize=1) as proc:
+            indexing=[False]
+            def read():
+                for line in proc.stderr:
+                    if "has not finished indexing yet" in line.lower():indexing[0]=True
+                    tail.append(line)
+                    # Suppress verbose debug request dumps; retain prompts, progress and errors.
+                    sys.stderr.write(line);sys.stderr.flush()
+            t=threading.Thread(target=read,daemon=True);t.start()
+            try:
+                rc=proc.wait();t.join()
+            except KeyboardInterrupt:
+                proc.terminate();proc.wait();t.join();raise
+        return rc,indexing[0]
+    try:
+        helptext=subprocess.run([engine,"--help"],capture_output=True,text=True,timeout=20).stdout
+    except (OSError,subprocess.SubprocessError):helptext=""
+    if "--log-level" in helptext:cmd=cmd+["--log-level","info"]
+    rc,indexing=attempt(cmd)
+    if rc and indexing:
+        if "--ignore-indexing-state" not in helptext:
+            print("This icloudpd version lacks the indexing workaround. Update it or use Mac Photos export.")
+            return rc
+        print("\nWARNING: Apple's indexing is incomplete. Retrying with --ignore-indexing-state. Results may omit media; do not treat this as a complete backup.",flush=True)
+        rc,_=attempt(cmd+["--ignore-indexing-state"])
+        print("Indexing bypass used: library completeness remains UNVERIFIED.",flush=True)
+    return rc
+
 def main(argv=None):
     import argparse
     p=argparse.ArgumentParser(description="Download original cloud media to local folders. No deletion or transcoding.")
@@ -116,6 +151,7 @@ def main(argv=None):
             Path(job["out"]).mkdir(parents=True,exist_ok=True)
             print("Destination:",job["out"],flush=True)
             if sys.platform=="darwin":cmd=["/usr/bin/caffeinate","-i",*cmd]
+            if a.provider=="icloud":return run_icloud(cmd,job["engine"],env)
             return subprocess.call(cmd,env=env)
     except KeyboardInterrupt:return 130
     except Exception as e:print("Error:",e,file=sys.stderr);return 1
