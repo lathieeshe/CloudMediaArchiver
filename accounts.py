@@ -22,13 +22,99 @@ def save(accounts):
         os.replace(tmp,CONFIG)
     finally:Path(tmp).unlink(missing_ok=True)
 def ask(prompt,default=""):
-    return input(prompt+(f" [{default}]" if default else "")+": ").strip() or default
-def engine_path(provider):
+    while True:
+        value=input(prompt+(f" [{default}]" if default else "")+": ").strip()
+        if value.lower() in ("?","help"):
+            help_me();continue
+        return value or default
+def help_me():
+    print("""
+CLOUDMEDIAARCHIVER | HELP & GETTING STARTED
+==========================================
+1. Connect an account (iCloud or GoPro).
+2. Choose Download / preview and select the account.
+3. Choose dates, videos/photos, and destination.
+4. Preview first. To download, repeat and choose actual download.
+5. Return anytime; your profiles are saved on this computer.
+
+Press Enter to accept a value in [brackets].
+Type help or ? at a menu prompt for this guide.
+Press Ctrl+C to cancel a step or stop a download.
+No cloud deletion is performed. Existing files are not guaranteed
+to deduplicate if downloaded with different tools.
+
+iCloud: enter your Apple password in the hidden engine prompt.
+Complete the verification code on your trusted device.
+If indexing stalls, the engine retries with a warning when supported.
+On Mac, choose Mac Photos export if direct iCloud fails.
+
+GoPro: sign into Chrome with the intended account.
+Leave Chrome profile blank if you only have one.
+Windows requires the upstream manual session procedure.
+
+Destination: the folder where your photos/videos are saved.
+Use a separate folder per account, including on external drives.
+Engine: a helper program required to access the cloud service.
+The setup check below explains how to install missing helpers.
+""")
+    print("Full guide: https://github.com/lathieeshe/CloudMediaArchiver#readme")
+    if input("Open full guide in your browser? [y/N]: ").strip().lower()=="y":
+        webbrowser.open("https://github.com/lathieeshe/CloudMediaArchiver#readme")
+
+def default_engine(provider):
     if provider=="icloud":
-        default=executable("icloudpd") or str(Path.home()/"Tools"/("icloudpd.exe" if os.name=="nt" else "icloudpd"))
-    else:default=str(Path.home()/("Tools" if os.name=="nt" else "Downloads")/"gopro-bulk-downloader"/"gopro-download.mjs")
-    p=Path(ask("Engine path",default)).expanduser().resolve()
-    if not p.is_file():raise ValueError("Engine not found. See README installation guide.")
+        candidates=[executable("icloudpd"),Path.home()/"Tools"/("icloudpd.exe" if os.name=="nt" else "icloudpd")]
+    else:
+        candidates=[Path.home()/folder/"gopro-bulk-downloader"/"gopro-download.mjs" for folder in ("GitHub","Downloads","Tools")]
+    return next((str(p) for p in candidates if p and Path(p).is_file()),str(candidates[-1]))
+
+def setup_check(accounts=None):
+    print("\nSETUP CHECK")
+    print("Python:",sys.version.split()[0])
+    for tool,url in (("icloudpd","https://github.com/icloud-photos-downloader/icloud_photos_downloader/releases"),("node","https://nodejs.org/en/download"),("git","https://git-scm.com/downloads"),("osxphotos","https://github.com/RhetTbull/osxphotos")):
+        if tool=="osxphotos" and sys.platform!="darwin":continue
+        path=executable(tool)
+        if tool=="icloudpd" and not path and Path(default_engine("icloud")).is_file():path=default_engine("icloud")
+        print(f"{tool}: {path or 'NOT FOUND'}")
+        if not path:
+            print("  Install:",url)
+            if sys.platform=="darwin" and executable("brew") and tool=="icloudpd":print("  Terminal: brew install icloudpd")
+    gopro=default_engine("gopro")
+    print("GoPro helper:",gopro if Path(gopro).is_file() else "NOT FOUND")
+    if not Path(gopro).is_file():
+        print("  Download: https://github.com/kavisanghavi/gopro-bulk-downloader")
+        print("  Follow its installation and authentication instructions.")
+    for name,a in (accounts or {}).items():
+        print("Saved profile:",name,"| helper:", "found" if Path(a["engine"]).is_file() else "missing")
+    print("Only install helpers for the services you use.")
+    print("Full setup: https://github.com/lathieeshe/CloudMediaArchiver#readme")
+    if input("Open installation guide? [y/N]: ").strip().lower()=="y":webbrowser.open("https://github.com/lathieeshe/CloudMediaArchiver#readme")
+
+def folder_path(value):
+    import shlex
+    # Finder drag-and-drop may insert shell escapes, whereas typed paths are literal.
+    if sys.platform!="win32" and ("\\ " in value or value.startswith(("'",'"'))):
+        try:
+            parts=shlex.split(value)
+            if len(parts)==1:value=parts[0]
+        except ValueError:pass
+    elif sys.platform=="win32":value=value.strip('"')
+    return str(Path(value).expanduser().resolve())
+def destination(prompt,default):
+    print("Choose where files will be saved. Paste a folder path or press Enter to keep the suggested folder.")
+    return folder_path(ask(prompt,default))
+
+
+def engine_path(provider):
+    default=default_engine(provider)
+    if Path(default).is_file():
+        print("Helper found automatically:",default)
+        if ask("Use this helper? (y/n)","y").lower()=="y":return default
+    else:
+        print("Required helper is not installed or could not be located.")
+        setup_check()
+    p=Path(folder_path(ask("Paste helper file path",default)))
+    if not p.is_file():raise ValueError("Helper not found. Choose Help / setup check from the main menu.")
     return str(p)
 def authenticate(a):
     if a["provider"]=="icloud":
@@ -53,7 +139,7 @@ def authenticate(a):
 def add(accounts,provider):
     name=label(ask("Profile name (e.g. My-iCloud or Wife-iCloud)"))
     if name in accounts:raise ValueError("Profile already exists; use Reconnect or Edit.")
-    a={"provider":provider,"engine":engine_path(provider),"out":str(Path(ask("Destination folder",str(Path.home()/"Movies"/name))).expanduser().resolve()),"media":"Both"}
+    a={"provider":provider,"engine":engine_path(provider),"out":destination("Destination folder",str(Path.home()/("Videos" if os.name=="nt" else "Movies")/name)),"media":"Both"}
     if any(Path(v["out"]).resolve()==Path(a["out"]) for v in accounts.values()):raise ValueError("Choose a separate destination for each account.")
     if provider=="icloud":
         a["email"]=ask("Apple account email")
@@ -150,18 +236,33 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
 
 def download(accounts):
     name=choose(accounts);a=accounts[name]
-    start=ask("From date YYYY-MM-DD",a.get("start","1900-01-01"))
-    end=ask("Through date YYYY-MM-DD",dt.date.today().isoformat())
+    print("\nDate range: 1. All dates  2. This year  3. Last year  4. Custom dates")
+    period=ask("Choose date range","4" if a.get("start") else "2")
+    today=dt.date.today()
+    if period=="1":start,end="1900-01-01",today.isoformat()
+    elif period=="2":start,end=f"{today.year}-01-01",today.isoformat()
+    elif period=="3":start,end=f"{today.year-1}-01-01",f"{today.year-1}-12-31"
+    elif period=="4":
+        start=ask("From date YYYY-MM-DD",a.get("start",f"{today.year}-01-01"))
+        end=ask("Through date YYYY-MM-DD",a.get("end",today.isoformat()))
+    else:raise ValueError("Choose a date range from 1 to 4.")
     if dt.date.fromisoformat(start)>dt.date.fromisoformat(end):raise ValueError("Start must not follow end.")
-    media=ask("Videos, Photos or Both",a.get("media","Both")).capitalize()
+    print("1. Videos only  2. Photos only  3. Both")
+    media=ask("Media type",a.get("media","Both")).capitalize()
+    media={"1":"Videos","2":"Photos","3":"Both"}.get(media,media)
     if media not in ("Videos","Photos","Both"):raise ValueError("Choose Videos, Photos or Both")
-    out=str(Path(ask("Destination",a["out"])).expanduser().resolve())
+    out=destination("Destination",a["out"])
     if any(k!=name and Path(v["out"]).resolve()==Path(out) for k,v in accounts.items()):raise ValueError("Destination belongs to another profile.")
-    a.update(out=out,media=media,start=start);save(accounts)
+    a.update(out=out,media=media,start=start,end=end);save(accounts)
     args=[a["provider"],"--engine",a["engine"],"--out",out,"--start",start,"--end",end,"--media",media]
     if a["provider"]=="icloud":args+=["--account",a["email"]]
     elif a.get("profile"):args+=["--profile",a["profile"]]
-    if ask("Preview only? y/n","y").lower()!="n":args+=["--dry-run"]
+    print(f"\nReview: {name} | {media} | {start} through {end}\nSave to: {out}")
+    print("1. Preview only (recommended)\n2. Start actual download\n3. Cancel")
+    mode=ask("Choose","1")
+    if mode=="3":return
+    if mode not in ("1","2"):raise ValueError("Choose 1, 2 or 3.")
+    if mode=="1":args+=["--dry-run"]
     if a["provider"]=="icloud":
         libraries=select_libraries(a)
         failed=[]
@@ -189,9 +290,9 @@ def download(accounts):
 def menu():
     while True:
         accounts=load()
-        print("\nCloudMediaArchiver 1.4.0\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit")
+        print(f"\n========================================\n CloudMediaArchiver {VERSION}\n========================================\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit\n7. Help / how to use\n8. Setup check / install tools\n\nSaved accounts: {len(accounts)} | Enter accepts the suggested choice.")
         try:
-            option=ask("Choose","3")
+            option=ask("Choose","3" if accounts else "8")
             if option=="1":add(accounts,"icloud")
             elif option=="2":add(accounts,"gopro")
             elif option=="3":download(accounts)
@@ -209,6 +310,8 @@ def menu():
                 elif choice=="f" and ask("Forget profile only? Existing media and engine sessions remain. y/n","n").lower()=="y":
                     del accounts[name];save(accounts)
             elif option=="6":return 0
-            else:print("Choose 1 to 6.")
+            elif option=="7":help_me()
+            elif option=="8":setup_check(accounts)
+            else:print("Choose 1 to 8.")
         except (ValueError,OSError,subprocess.SubprocessError) as e:print("Error:",e)
         except KeyboardInterrupt:print("\nCancelled.")
