@@ -2,7 +2,7 @@
 
 Original-quality GoPro and iCloud downloads only. No Keepsake dependencies, GUI, catalogue or AI.
 
-## Quick start: interactive menu (v1.1.0)
+## Quick start: interactive menu (v1.2.0)
 
 After installing the dependencies below, open Terminal or PowerShell in the CloudMediaArchiver directory.
 
@@ -31,6 +31,14 @@ Select:
 Profile settings are stored in ~/.cloudmediaarchiver/accounts.json, outside the repository. No passwords or verification codes are stored by the menu. icloudpd may consult your operating system keyring and keeps its own sensitive sessions locally; protect this folder. Signing into iCloud.com alone does not authorize icloudpd. See the [official iCloud authentication documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/authentication.html).
 
 The existing command-line arguments are still supported. Live account authentication and operating-system-specific integration require testing.
+
+## iCloud personal and shared libraries (v1.2.0)
+
+After selecting an iCloud account and download preferences, choose all accessible libraries (default), personal only, shared only, or selected albums in a discovered library. The engine lists accessible libraries using --list-libraries; discovery must succeed before an all-library download begins. Each library is processed separately with its own result. The personal library retains your existing destination; shared libraries are stored beneath _SharedLibraries/<library ID>/ in that destination. Existing downloads are not moved or removed.
+
+For scripted downloads, specify --library PrimarySync or the exact SharedSync-ID reported by icloudpd. Use --album "Album name" repeatedly for multiple albums. To list libraries manually, run icloudpd --username YOUR_EMAIL --list-libraries; to list albums, add --library LIBRARY_ID --list-albums. The interactive menu uses your existing saved session directory. See [upstream library selection documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/selecting.html).
+
+Shared Photo Library is different from traditional Shared Albums. Traditional Shared Albums are not supported by this feature. Media saved into a personal library can be downloaded there, but quality depends on the available copy. Shared library access depends on what Apple and icloudpd expose to the authenticated account. No automatic cross-library or cross-account deduplication is performed, and no pruning or deletion flags are used. Live account discovery and downloads require testing.
 
 ## Installation from scratch
 
