@@ -182,7 +182,7 @@ def discover_libraries(a):
     return result
 
 def select_libraries(a):
-    print("\n1. All accessible cloud libraries + traditional Shared Albums (default)\n2. Personal library only\n3. Shared Photo Library only\n4. Select library and specific albums\n5. Traditional Shared Albums only\n6. Mac Photos export (alternative to direct iCloud)")
+    print("\n1. All iCloud libraries (recommended; excludes traditional Shared Albums)\n2. Personal library only\n3. Shared Photo Library only\n4. Select library and specific albums\n5. Traditional Shared Albums only\n6. Mac Photos export (alternative to direct iCloud)")
     choice=ask("Library selection","1")
     if choice=="6":return [("MacPhotos",[])]
     if choice=="5":return [("TraditionalSharedAlbums",[])]
@@ -206,7 +206,7 @@ def select_libraries(a):
             if name not in albums:albums.append(name)
         if not albums:raise ValueError("No albums selected.")
         return [(lib,albums)]
-    return [(lib,[]) for lib in libs]+([("TraditionalSharedAlbums",[])] if choice=="1" else [])
+    return [(lib,[]) for lib in libs]
 
 def shared_albums(a,out,start,end,media,preview,shared=True):
     if sys.platform!="darwin":
@@ -218,12 +218,11 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     if not engine:
         print("Install osxphotos using the README instructions, then retry.")
         return 2
-    print("This reads the active Mac Photos library, NOT the selected icloudpd login.")
-    print("Confirm Photos is signed into the intended Apple account and Shared Albums is enabled.")
+    print("Mac Photos uses the account currently open in Photos. Verify it is the intended account.")
     if ask("Correct Photos library is active? y/n","n").lower()!="y":return 2
     album=ask("Exact Shared Album name (blank for all)") if shared else ""
     target=Path(out).with_name(Path(out).name+"-SharedAlbums") if shared else Path(out)
-    cmd=[engine,"export",str(target),"--from-date",start,"--to-date",(dt.date.fromisoformat(end)+dt.timedelta(days=1)).isoformat(),"--directory","{folder_album}/{created.year}-{created.mm}-{created.dd}","--skip-edited","--update","--verbose"]
+    cmd=[engine,"export",str(target),"--from-date",start,"--to-date",(dt.date.fromisoformat(end)+dt.timedelta(days=1)).isoformat(),"--directory","{folder_album}/{created.year}-{created.mm}-{created.dd}","--skip-edited","--update"]
     if shared:cmd+=["--shared"]
     else:
         cmd+=["--not-shared","--use-photokit"]
@@ -237,7 +236,15 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     else:cmd+=["--download-missing"]
     if shared:print("Shared copies may have reduced resolution; they are kept separately.")
     print("Export destination:",target,flush=True)
-    return subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
+    from reporting import Report
+    report=Report(target,media,start,end,preview)
+    rc=1
+    try:
+        rc=subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
+        return rc
+    except KeyboardInterrupt:
+        rc=130;raise
+    finally:report.finish(rc)
 
 def date_range(value):
     """Expand YYYY, YYYY-MM or YYYY-MM-DD into inclusive bounds."""
@@ -294,6 +301,9 @@ def download(accounts):
     if mode=="3":return
     if mode not in ("1","2"):raise ValueError("Choose 1, 2 or 3.")
     if mode=="1":args+=["--dry-run"]
+    import time
+    from reporting import elapsed
+    started=time.monotonic()
     if a["provider"]=="icloud":
         libraries=select_libraries(a)
         failed=[]
@@ -318,6 +328,7 @@ def download(accounts):
     else:
         rc=main(args)
         print(f"Engine exit code: {rc}. Reconnect if authentication expired.")
+    print("Total operation time:",elapsed(time.monotonic()-started))
 def menu():
     from setup_tools import refresh
     refresh()
