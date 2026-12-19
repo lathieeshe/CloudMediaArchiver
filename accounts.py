@@ -9,7 +9,7 @@ import subprocess
 import sys
 import tempfile
 import webbrowser
-from download import HOME, executable, label, main
+from download import HOME, executable, label, main, VERSION
 
 CONFIG=HOME/"accounts.json"
 def load():
@@ -94,11 +94,12 @@ def discover_libraries(a):
     return result
 
 def select_libraries(a):
-    print("\n1. All accessible cloud libraries + traditional Shared Albums (default)\n2. Personal library only\n3. Shared Photo Library only\n4. Select library and specific albums\n5. Traditional Shared Albums only")
+    print("\n1. All accessible cloud libraries + traditional Shared Albums (default)\n2. Personal library only\n3. Shared Photo Library only\n4. Select library and specific albums\n5. Traditional Shared Albums only\n6. Mac Photos export (alternative to direct iCloud)")
     choice=ask("Library selection","1")
+    if choice=="6":return [("MacPhotos",[])]
     if choice=="5":return [("TraditionalSharedAlbums",[])]
     if choice=="2":return [("PrimarySync",[])]
-    if choice not in ("1","3","4"):raise ValueError("Select 1 to 4.")
+    if choice not in ("1","3","4"):raise ValueError("Select 1 to 6.")
     libs=discover_libraries(a)
     if choice=="3":
         libs=[x for x in libs if x.startswith("SharedSync-")]
@@ -119,7 +120,7 @@ def select_libraries(a):
         return [(lib,albums)]
     return [(lib,[]) for lib in libs]+([("TraditionalSharedAlbums",[])] if choice=="1" else [])
 
-def shared_albums(a,out,start,end,media,preview):
+def shared_albums(a,out,start,end,media,preview,shared=True):
     if sys.platform!="darwin":
         print("Traditional Shared Albums: automatic export is Mac-only. On Windows, save shared items into your personal library using Apple Photos on an Apple device, or export them manually to a separate folder.")
         return 2
@@ -130,9 +131,13 @@ def shared_albums(a,out,start,end,media,preview):
     print("This reads the active Mac Photos library, NOT the selected icloudpd login.")
     print("Confirm Photos is signed into the intended Apple account and Shared Albums is enabled.")
     if ask("Correct Photos library is active? y/n","n").lower()!="y":return 2
-    album=ask("Exact Shared Album name (blank for all)")
-    target=Path(out)/"_TraditionalSharedAlbums"
-    cmd=[engine,"export",str(target),"--shared","--from-date",start,"--to-date",(dt.date.fromisoformat(end)+dt.timedelta(days=1)).isoformat(),"--directory","{folder_album}/{created.year}-{created.mm}-{created.dd}","--skip-edited","--update","--verbose"]
+    album=ask("Exact Shared Album name (blank for all)") if shared else ""
+    target=Path(out)/"_TraditionalSharedAlbums" if shared else Path(out)
+    cmd=[engine,"export",str(target),"--from-date",start,"--to-date",(dt.date.fromisoformat(end)+dt.timedelta(days=1)).isoformat(),"--directory","{folder_album}/{created.year}-{created.mm}-{created.dd}","--skip-edited","--update","--verbose"]
+    if shared:cmd+=["--shared"]
+    else:
+        cmd+=["--not-shared","--use-photokit"]
+        cmd[cmd.index("--directory")+1]="{created.year}-{created.mm}-{created.dd}"
     if album:cmd+=["--album",album]
     if media=="Videos":cmd+=["--only-movies","--skip-live"]
     if media=="Photos":cmd+=["--only-photos","--skip-live"]
@@ -140,7 +145,7 @@ def shared_albums(a,out,start,end,media,preview):
     target.mkdir(parents=True,exist_ok=True)
     if preview:cmd+=["--dry-run"]
     else:cmd+=["--download-missing"]
-    print("Shared copies may have reduced resolution; they are kept separately.")
+    if shared:print("Shared copies may have reduced resolution; they are kept separately.")
     return subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
 
 def download(accounts):
@@ -161,8 +166,8 @@ def download(accounts):
         libraries=select_libraries(a)
         failed=[]
         for lib,albums in libraries:
-            if lib=="TraditionalSharedAlbums":
-                rc=shared_albums(a,out,start,end,media,"--dry-run" in args)
+            if lib in ("TraditionalSharedAlbums","MacPhotos"):
+                rc=shared_albums(a,out,start,end,media,"--dry-run" in args,shared=lib=="TraditionalSharedAlbums")
                 if rc:failed.append((lib,rc))
                 continue
             # Preserve the existing personal download path for backward compatibility.
@@ -184,7 +189,7 @@ def download(accounts):
 def menu():
     while True:
         accounts=load()
-        print("\nCloudMediaArchiver 1.3.0\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit")
+        print("\nCloudMediaArchiver 1.4.0\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit")
         try:
             option=ask("Choose","3")
             if option=="1":add(accounts,"icloud")
