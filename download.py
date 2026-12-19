@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.6.0"
+VERSION = "1.7.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -76,7 +76,7 @@ def prepare_gopro(job, cmd, temp):
     return cmd
 
 
-def run_icloud(cmd,engine,env):
+def run_icloud(cmd,engine,env,report):
     """Keep auth prompts interactive; retry only the observed indexing failure."""
     import threading
     import collections
@@ -89,8 +89,12 @@ def run_icloud(cmd,engine,env):
                 for line in proc.stderr:
                     if "has not finished indexing yet" in line.lower():indexing[0]=True
                     tail.append(line)
+                    report.observe(line)
                     # Suppress verbose debug request dumps; retain prompts, progress and errors.
-                    sys.stderr.write(line);sys.stderr.flush()
+                    if re.search(r"\d+/\d+\s+\[",line):
+                        if sys.stderr.isatty():sys.stderr.write("\r"+line.strip()+" "*4);sys.stderr.flush()
+                    elif not (report.preview and " INFO " in line and "Downloaded " in line):
+                        sys.stderr.write(line);sys.stderr.flush()
             t=threading.Thread(target=read,daemon=True);t.start()
             try:
                 rc=proc.wait();t.join()
@@ -107,6 +111,7 @@ def run_icloud(cmd,engine,env):
             print("This icloudpd version lacks the indexing workaround. Update it or use Mac Photos export.")
             return rc
         print("\nWARNING: Apple's indexing is incomplete. Retrying with --ignore-indexing-state. Results may omit media; do not treat this as a complete backup.",flush=True)
+        report.bypass=True
         rc,_=attempt(cmd+["--ignore-indexing-state"])
         print("Indexing bypass used: library completeness remains UNVERIFIED.",flush=True)
     return rc
@@ -151,8 +156,15 @@ def main(argv=None):
             Path(job["out"]).mkdir(parents=True,exist_ok=True)
             print("Destination:",job["out"],flush=True)
             if sys.platform=="darwin":cmd=["/usr/bin/caffeinate","-i",*cmd]
-            if a.provider=="icloud":return run_icloud(cmd,job["engine"],env)
-            return subprocess.call(cmd,env=env)
+            from reporting import Report
+            report=Report(job["out"],job["media"],job["start"],job["end"],job["preview"])
+            rc=1
+            try:
+                rc=run_icloud(cmd,job["engine"],env,report) if a.provider=="icloud" else subprocess.call(cmd,env=env)
+                return rc
+            except KeyboardInterrupt:
+                rc=130;raise
+            finally:report.finish(rc)
     except KeyboardInterrupt:return 130
     except Exception as e:print("Error:",e,file=sys.stderr);return 1
 if __name__=="__main__":
