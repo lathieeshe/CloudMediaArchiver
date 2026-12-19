@@ -218,7 +218,7 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     print("Confirm Photos is signed into the intended Apple account and Shared Albums is enabled.")
     if ask("Correct Photos library is active? y/n","n").lower()!="y":return 2
     album=ask("Exact Shared Album name (blank for all)") if shared else ""
-    target=Path(out)/"_TraditionalSharedAlbums" if shared else Path(out)
+    target=Path(out).with_name(Path(out).name+"-SharedAlbums") if shared else Path(out)
     cmd=[engine,"export",str(target),"--from-date",start,"--to-date",(dt.date.fromisoformat(end)+dt.timedelta(days=1)).isoformat(),"--directory","{folder_album}/{created.year}-{created.mm}-{created.dd}","--skip-edited","--update","--verbose"]
     if shared:cmd+=["--shared"]
     else:
@@ -232,6 +232,7 @@ def shared_albums(a,out,start,end,media,preview,shared=True):
     if preview:cmd+=["--dry-run"]
     else:cmd+=["--download-missing"]
     if shared:print("Shared copies may have reduced resolution; they are kept separately.")
+    print("Export destination:",target,flush=True)
     return subprocess.call(["/usr/bin/caffeinate","-i",*cmd])
 
 def download(accounts):
