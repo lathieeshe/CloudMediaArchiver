@@ -2,6 +2,36 @@
 
 Original-quality GoPro and iCloud downloads only. No Keepsake dependencies, GUI, catalogue or AI.
 
+## Quick start: interactive menu (v1.1.0)
+
+After installing the dependencies below, open Terminal or PowerShell in the CloudMediaArchiver directory.
+
+Mac:
+```sh
+git pull
+python3 download.py
+```
+
+Windows:
+```powershell
+git pull
+py download.py
+```
+
+If you downloaded a ZIP rather than cloned the repository, download and extract the updated ZIP instead of using git pull.
+
+Select:
+1. Connect iCloud account: name your profile, choose the icloudpd executable and download destination, enter your Apple email, then complete the password and two-factor authentication prompts from icloudpd. Repeat for each family member. The engine saves authentication sessions separately for each email.
+2. Connect GoPro account: select the engine and destination, then sign in through the browser. On Mac you can specify the Chrome profile directory, e.g. Default or Profile 1. Windows still requires the upstream manual authentication process at download time.
+3. Download / preview: select a saved profile, choose dates and media, and confirm whether to run a preview or an actual download. Preview is the default.
+4. Reconnect account: repeat authentication if a session expires.
+5. Manage saved accounts: update engine or destination, or forget a local profile. Forgetting a profile does not remove downloaded files or engine sessions.
+6. Exit.
+
+Profile settings are stored in ~/.cloudmediaarchiver/accounts.json, outside the repository. No passwords or verification codes are stored by the menu. icloudpd may consult your operating system keyring and keeps its own sensitive sessions locally; protect this folder. Signing into iCloud.com alone does not authorize icloudpd. See the [official iCloud authentication documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/authentication.html).
+
+The existing command-line arguments are still supported. Live account authentication and operating-system-specific integration require testing.
+
 ## Installation from scratch
 
 ### 1. Download the required tools
