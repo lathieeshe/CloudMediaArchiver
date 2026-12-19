@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -39,6 +39,8 @@ def make_command(job):
                 "--cookie-directory", job["session"], "--password-provider", "keyring", "--password-provider", "console", "--mfa-provider", "console", "--size", "original", "--force-size",
                 "--folder-structure", "{:%Y-%m-%d}", "--skip-created-before", start,
                 "--skip-created-after", end + "T23:59:59.999999", "--live-photo-size", "original"]
+        args += ["--library",job.get("library","PrimarySync")]
+        for album in job.get("albums",[]):args += ["--album",album]
         if media == "Videos": args += ["--skip-photos", "--skip-live-photos"]
         if media == "Photos": args += ["--skip-videos", "--skip-live-photos"]
         if job["preview"]: args += ["--dry-run"]
@@ -88,6 +90,8 @@ def main(argv=None):
     p.add_argument("--manual-session",action="store_true")
     p.add_argument("--parallel",type=int,choices=range(1,6),default=3)
     p.add_argument("--dry-run",action="store_true")
+    p.add_argument("--library",default="PrimarySync",help="iCloud library ID from --list-libraries")
+    p.add_argument("--album",action="append",default=[],help="Exact album name; repeat to select multiple")
     a=p.parse_args(argv)
     start,end=dt.date.fromisoformat(a.start),dt.date.fromisoformat(a.end)
     if start>end:p.error("Start must precede end.")
@@ -96,6 +100,7 @@ def main(argv=None):
     if a.provider=="icloud" and not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+",account):p.error("Invalid email")
     engine=a.engine or (str(Path.home()/"Downloads/gopro-bulk-downloader/gopro-download.mjs") if a.provider=="gopro" else executable("icloudpd"))
     job=dict(provider="GoPro" if a.provider=="gopro" else "iCloud",media=a.media,out=str(Path(a.out).expanduser().resolve()),start=start.isoformat(),end=end.isoformat(),account=account,engine=engine,session=str(HOME/"sessions"/hashlib.sha256(account.casefold().encode()).hexdigest()[:16]),parallel=a.parallel,preview=a.dry_run,auth="Manual session" if a.manual_session or sys.platform!="darwin" else "Mac browser",profile=a.profile)
+    job.update(library=a.library,albums=a.album)
     env=os.environ.copy();env.pop("GOPRO_COOKIE",None)
     try:
         with tempfile.TemporaryDirectory(prefix="cloudmedia-") as td:
