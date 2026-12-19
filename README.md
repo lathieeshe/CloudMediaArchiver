@@ -2,7 +2,7 @@
 
 Original-quality GoPro and iCloud downloads only. No Keepsake dependencies, GUI, catalogue or AI.
 
-## Quick start: interactive menu (v1.2.0)
+## Quick start: interactive menu (v1.3.0)
 
 After installing the dependencies below, open Terminal or PowerShell in the CloudMediaArchiver directory.
 
@@ -38,7 +38,19 @@ After selecting an iCloud account and download preferences, choose all accessibl
 
 For scripted downloads, specify --library PrimarySync or the exact SharedSync-ID reported by icloudpd. Use --album "Album name" repeatedly for multiple albums. To list libraries manually, run icloudpd --username YOUR_EMAIL --list-libraries; to list albums, add --library LIBRARY_ID --list-albums. The interactive menu uses your existing saved session directory. See [upstream library selection documentation](https://icloud-photos-downloader.github.io/icloud_photos_downloader/selecting.html).
 
-Shared Photo Library is different from traditional Shared Albums. Traditional Shared Albums are not supported by this feature. Media saved into a personal library can be downloaded there, but quality depends on the available copy. Shared library access depends on what Apple and icloudpd expose to the authenticated account. No automatic cross-library or cross-account deduplication is performed, and no pruning or deletion flags are used. Live account discovery and downloads require testing.
+Shared Photo Library is different from traditional Shared Albums. Traditional Shared Albums are handled separately by the Mac Photos export feature below. Media saved into a personal library can be downloaded there, but quality depends on the available copy. Shared library access depends on what Apple and icloudpd expose to the authenticated account. No automatic cross-library or cross-account deduplication is performed, and no pruning or deletion flags are used. Live account discovery and downloads require testing.
+
+## Traditional Shared Albums (v1.3.0)
+
+On macOS, install osxphotos using the optional installation steps below. Open Apple Photos, verify the correct Apple account and library are active, and enable Shared Albums in Photos settings. Allow Photos and automation access if macOS prompts.
+
+In the download menu, choose all accessible sources (option 1) or traditional Shared Albums only (option 5). Confirm the active Mac Photos library belongs to the selected account. Enter an exact Shared Album name, or leave blank to export all accessible traditional Shared Albums. The wrapper uses the osxphotos --shared filter, date and media selection, update mode, and download-missing for actual exports. Preview mode uses --dry-run. Files are saved beneath _TraditionalSharedAlbums, grouped by album and date, separately from the full-original cloud archives.
+
+The Mac Photos library is independent of icloudpd authentication: choosing another saved iCloud profile does NOT switch the Mac Photos account. Confirm the correct library before each export. Shared copies may be compressed; the original resolution cannot be recovered if Apple does not expose it. Do not interpret a successful engine exit as proof all items were available: inspect the export report and missing-file messages.
+
+Windows: automatic traditional Shared Album export is not supported. Save desired shared media into your personal library using Apple Photos on an Apple device, or export manually to a separate directory. An all-sources run reports the traditional Shared Album step as unavailable rather than silently declaring complete success.
+
+See [osxphotos CLI documentation](https://rhettbull.github.io/osxphotos/cli.html). Live Mac Photos export has not been tested by this project.
 
 ## Installation from scratch
 
