@@ -301,6 +301,12 @@ def download(accounts):
     if mode=="3":return
     if mode not in ("1","2"):raise ValueError("Choose 1, 2 or 3.")
     if mode=="1":args+=["--dry-run"]
+    else:
+        from archive_index import roots
+        if roots():
+            print("Registered archives found. Exact duplicate checking stages downloads first; this can use extra bandwidth and disk space.")
+            if ask("Check exact duplicates against existing archives? y/n","y").lower()=="y":args+=["--deduplicate"]
+        else:print("To compare with other archive folders, register them using main menu option 9.")
     import time
     from reporting import elapsed
     started=time.monotonic()
@@ -309,6 +315,9 @@ def download(accounts):
         failed=[]
         for lib,albums in libraries:
             if lib in ("TraditionalSharedAlbums","MacPhotos"):
+                if "--deduplicate" in args:
+                    print("Exact duplicate staging is not supported for Mac Photos exports yet. No export started.")
+                    failed.append((lib,2));continue
                 rc=shared_albums(a,out,start,end,media,"--dry-run" in args,shared=lib=="TraditionalSharedAlbums")
                 if rc:failed.append((lib,rc))
                 continue
@@ -329,12 +338,33 @@ def download(accounts):
         rc=main(args)
         print(f"Engine exit code: {rc}. Reconnect if authentication expired.")
     print("Total operation time:",elapsed(time.monotonic()-started))
+def archive_menu():
+    from archive_index import roots,register,unregister,connect,refresh
+    while True:
+        locations=roots()
+        print("\nEXISTING ARCHIVES (read-only)")
+        for i,p in enumerate(locations,1):print(f"{i}. {p} {'(offline)' if not p.is_dir() else ''}")
+        print("A. Add folder   R. Remove registration   S. Scan   B. Back")
+        action=ask("Choose","B").lower()
+        if action=="b":return
+        if action=="a":register(folder_path(ask("Existing media folder")))
+        elif action=="r":
+            i=int(ask("Folder number"))
+            if not 1<=i<=len(locations):raise ValueError("Invalid folder number")
+            unregister(locations[i-1])
+            print("Registration removed. No media deleted.")
+        elif action=="s":
+            with connect() as db:
+                _,count=refresh(db,locations)
+            print("Indexed media files:",count)
+        else:print("Choose A, R, S or B.")
+
 def menu():
     from setup_tools import refresh
     refresh()
     while True:
         accounts=load()
-        print(f"\n========================================\n CloudMediaArchiver {VERSION}\n========================================\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit\n7. Help / how to use\n8. Setup check / install tools\n\nSaved accounts: {len(accounts)} | Enter accepts the suggested choice.")
+        print(f"\n========================================\n CloudMediaArchiver {VERSION}\n========================================\n1. Connect iCloud account\n2. Connect GoPro account\n3. Download / preview\n4. Reconnect account\n5. Manage saved accounts\n6. Exit\n7. Help / how to use\n8. Setup check / install tools\n9. Manage existing archives\n\nSaved accounts: {len(accounts)} | Enter accepts the suggested choice.")
         try:
             option=ask("Choose","3" if accounts else "8")
             if option=="1":add(accounts,"icloud")
@@ -363,6 +393,7 @@ def menu():
                 if choice in ("1","3"):ensure("icloud",photos=sys.platform=="darwin")
                 if choice in ("2","3"):ensure("gopro")
                 if choice=="4":ensure("photos",photos=True)
-            else:print("Choose 1 to 8.")
+            elif option=="9":archive_menu()
+            else:print("Choose 1 to 9.")
         except (ValueError,OSError,subprocess.SubprocessError) as e:print("Error:",e)
         except KeyboardInterrupt:print("\nCancelled.")
