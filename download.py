@@ -11,7 +11,7 @@ import sys
 import tempfile
 import getpass
 
-VERSION = "1.7.0"
+VERSION = "1.8.0"
 HOME = Path.home() / ".cloudmediaarchiver"
 HOME.mkdir(mode=0o700, exist_ok=True)
 SCRIPT = Path(__file__).resolve()
@@ -130,6 +130,7 @@ def main(argv=None):
     p.add_argument("--manual-session",action="store_true")
     p.add_argument("--parallel",type=int,choices=range(1,6),default=3)
     p.add_argument("--dry-run",action="store_true")
+    p.add_argument("--deduplicate",action="store_true",help="Stage downloads and compare exact file content with registered archives")
     p.add_argument("--library",default="PrimarySync",help="iCloud library ID from --list-libraries")
     p.add_argument("--album",action="append",default=[],help="Exact album name; repeat to select multiple")
     a=p.parse_args(argv)
@@ -144,6 +145,14 @@ def main(argv=None):
     env=os.environ.copy();env.pop("GOPRO_COOKIE",None)
     try:
         with tempfile.TemporaryDirectory(prefix="cloudmedia-") as td:
+            destination=Path(job["out"])
+            stage=None
+            if a.deduplicate and not a.dry_run:
+                destination.mkdir(parents=True,exist_ok=True)
+                stage=Path(tempfile.mkdtemp(prefix=".cloudmedia-stage-",dir=destination))
+                job["out"]=str(stage)
+                print("Exact duplicate mode: downloads are staged first; existing archives remain untouched.")
+                print("Recovery folder:",stage,flush=True)
             cmd=make_command(job)
             if a.provider=="gopro":
                 cmd=prepare_gopro(job,cmd,Path(td))
@@ -164,7 +173,14 @@ def main(argv=None):
                 return rc
             except KeyboardInterrupt:
                 rc=130;raise
-            finally:report.finish(rc)
+            finally:
+                report.finish(rc)
+                if stage is not None:
+                    if rc==0:
+                        from archive_index import reconcile
+                        result=reconcile(stage,destination)
+                        if result["conflicts"]:raise ValueError("Some staged files could not be archived; see recovery folder.")
+                    else:print("Incomplete download retained in recovery folder:",stage)
     except KeyboardInterrupt:return 130
     except Exception as e:print("Error:",e,file=sys.stderr);return 1
 if __name__=="__main__":
